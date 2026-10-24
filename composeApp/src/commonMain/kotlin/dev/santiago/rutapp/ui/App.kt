@@ -3,12 +3,14 @@ package dev.santiago.rutapp.ui
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import dev.santiago.rutapp.analytics.Analytics
 import dev.santiago.rutapp.auth.AuthService
 import dev.santiago.rutapp.platform.PlatformBackHandler
 import org.koin.compose.KoinContext
@@ -33,7 +35,9 @@ fun App() {
     MaterialTheme(colorScheme = RutColors) {
         KoinContext {
             val auth = koinInject<AuthService>()
+            val analytics = koinInject<Analytics>()
             val session by auth.session.collectAsState()
+            if (session == null) LaunchedEffect(Unit) { analytics.logScreen("login") }
             if (session == null) {
                 LoginScreen(koinViewModel())
             } else {
@@ -49,6 +53,18 @@ private fun MainFlow(vm: TripsViewModel, driverName: String) {
     val trips by vm.trips.collectAsState()
     val sync by vm.syncStatus.collectAsState()
     val simulateOffline by vm.simulateOffline.collectAsState()
+    val analytics = koinInject<Analytics>()
+
+    // Una sola Activity: sin esto Firebase vería toda la app como una única pantalla.
+    LaunchedEffect(screen) {
+        analytics.logScreen(
+            when (screen) {
+                Screen.Trips -> "trips"
+                is Screen.TripDetail -> "trip_detail"
+                is Screen.Signature -> "signature"
+            }
+        )
+    }
 
     PlatformBackHandler(enabled = screen != Screen.Trips) {
         screen = when (val s = screen) {
@@ -93,3 +109,5 @@ private fun MainFlow(vm: TripsViewModel, driverName: String) {
         }
     }
 }
+
+private fun Analytics.logScreen(name: String) = log("screen_view", mapOf("screen_name" to name))

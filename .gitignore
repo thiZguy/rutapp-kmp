@@ -9,3 +9,9 @@ captures/
 .externalNativeBuild/
 .cxx/
 xcuserdata/
+
+# Skill local de Claude Code (no se versiona)
+.claude/skills/stop-slop/
+
+# Firebase: cada dev descarga el suyo desde la consola (ver README)
+composeApp/google-services.json

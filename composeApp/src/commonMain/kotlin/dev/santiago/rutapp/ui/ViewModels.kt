@@ -28,7 +28,10 @@ class LoginViewModel(
         viewModelScope.launch {
             _loading.value = true
             auth.signIn()
-                .onSuccess { analytics.log("login", mapOf("method" to "entra_id")) }
+                .onSuccess {
+                    analytics.setUserId(it.oid)
+                    analytics.log("login", mapOf("method" to "entra_id"))
+                }
                 .onFailure { analytics.recordError(it) }
             _loading.value = false
         }
@@ -68,5 +71,8 @@ class TripsViewModel(
         }
     }
 
-    fun signOut() = auth.signOut()
+    fun signOut() {
+        analytics.setUserId(null)
+        auth.signOut()
+    }
 }

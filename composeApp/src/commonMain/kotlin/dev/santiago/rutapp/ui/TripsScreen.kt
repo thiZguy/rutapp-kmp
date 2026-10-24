@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.santiago.rutapp.domain.SyncStatus
 import dev.santiago.rutapp.domain.Trip
+import dev.santiago.rutapp.platform.isDebugBuild
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,6 +63,12 @@ fun TripsScreen(
             }
             LazyColumn(Modifier.fillMaxSize()) {
                 items(trips, key = { it.id }) { trip -> TripCard(trip) { onTripClick(trip.id) } }
+                if (isDebugBuild) item {
+                    // Demo de Crashlytics: el reporte llega al reabrir la app.
+                    TextButton(onClick = { throw RuntimeException("Crash de prueba RutApp") }, modifier = Modifier.padding(16.dp)) {
+                        Text("Forzar crash (debug)", color = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
         }
     }

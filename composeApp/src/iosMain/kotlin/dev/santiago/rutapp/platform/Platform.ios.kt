@@ -3,6 +3,8 @@ package dev.santiago.rutapp.platform
 import androidx.compose.runtime.Composable
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.native.NativeSqliteDriver
+import dev.santiago.rutapp.analytics.Analytics
+import dev.santiago.rutapp.analytics.ConsoleAnalytics
 import dev.santiago.rutapp.db.DriverDatabase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +22,10 @@ import platform.darwin.dispatch_get_main_queue
 actual val platformModule: Module = module {
     single<SqlDriver> { NativeSqliteDriver(DriverDatabase.Schema, "rutapp.db") }
     single<ConnectivityMonitor> { IosConnectivityMonitor() }
+    single<Analytics> { ConsoleAnalytics() }
 }
+
+actual val isDebugBuild: Boolean = false
 
 @Composable
 actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) = Unit

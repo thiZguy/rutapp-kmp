@@ -1,7 +1,5 @@
 package dev.santiago.rutapp.di
 
-import dev.santiago.rutapp.analytics.Analytics
-import dev.santiago.rutapp.analytics.ConsoleAnalytics
 import dev.santiago.rutapp.auth.AuthService
 import dev.santiago.rutapp.auth.FakeMsalAuthService
 import dev.santiago.rutapp.data.TripRepository
@@ -35,7 +33,6 @@ val appModule = module {
     single { TripsApi(get()) }
     single { DriverDatabase(get()) }
     single { TripRepository(get(), get()) }
-    single<Analytics> { ConsoleAnalytics() }
     single<AuthService> { FakeMsalAuthService() }
     single { SyncEngine(get(), get(), get(), get(), get()) }
     viewModelOf(::LoginViewModel)

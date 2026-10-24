@@ -4,7 +4,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-data class Session(val displayName: String, val email: String, val accessToken: String)
+/** [oid]: Object ID del usuario en Entra ID. Identificador opaco, seguro para Analytics. */
+data class Session(val oid: String, val displayName: String, val email: String, val accessToken: String)
 
 /**
  * Login corporativo con Microsoft Entra ID. No existe SDK MSAL para KMP:
@@ -23,7 +24,7 @@ class FakeMsalAuthService : AuthService {
 
     override suspend fun signIn(): Result<Session> {
         delay(800) // simula el flujo interactivo de MSAL
-        val s = Session("Conductor Demo", "conductor@empresa.cl", "fake-token")
+        val s = Session("demo-oid-001", "Conductor Demo", "conductor@empresa.cl", "fake-token")
         _session.value = s
         return Result.success(s)
     }
