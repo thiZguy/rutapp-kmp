@@ -3,6 +3,7 @@ package dev.santiago.rutapp.sync
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToOne
 import dev.santiago.rutapp.analytics.Analytics
+import dev.santiago.rutapp.auth.AuthService
 import dev.santiago.rutapp.data.TripRepository
 import dev.santiago.rutapp.data.remote.TripsApi
 import dev.santiago.rutapp.db.DriverDatabase
@@ -30,9 +31,9 @@ import kotlin.coroutines.cancellation.CancellationException
  *     Error 4xx -> FAILED (no tiene sentido reintentar). Otro error -> backoff exponencial.
  *  2. PULL: trae viajes del servidor sin pisar cambios locales pendientes.
  *
- * Se dispara al recuperar señal, al encolar algo nuevo, por un tick periódico
+ * Se dispara al iniciar sesión, al recuperar señal, al encolar algo nuevo, por un tick periódico
  * (backoff) y desde WorkManager en Android (aunque la app esté cerrada).
- * Un Mutex garantiza una sola sincronización a la vez.
+ * Un Mutex garantiza una sola sincronización a la vez. Sin sesión no hay token: no sincroniza.
  */
 class SyncEngine(
     private val db: DriverDatabase,
@@ -40,6 +41,7 @@ class SyncEngine(
     private val repository: TripRepository,
     private val network: NetworkStatus,
     private val analytics: Analytics,
+    private val auth: AuthService,
     private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
     private val q get() = db.driverQueries
@@ -57,6 +59,8 @@ class SyncEngine(
     }
 
     fun start(scope: CoroutineScope) {
+        // Login (o sesión restaurada) -> sync completo para traer los viajes.
+        scope.launch { auth.session.collect { if (it != null) sync() } }
         // Volvió la señal -> sync completo.
         scope.launch { network.isOnline.collect { online -> if (online) sync() } }
         // Se encoló algo nuevo -> intentar push inmediato.
@@ -76,7 +80,7 @@ class SyncEngine(
 
     /** @return true si no quedaron errores en esta pasada. */
     suspend fun sync(pullFromServer: Boolean = true): Boolean = mutex.withLock {
-        if (!network.isOnlineNow()) return@withLock false
+        if (!network.isOnlineNow() || auth.session.value == null) return@withLock false
         isSyncing.value = true
         try {
             val pushedAll = pushOutbox()

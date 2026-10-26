@@ -1,7 +1,6 @@
 package dev.santiago.rutapp.di
 
 import dev.santiago.rutapp.auth.AuthService
-import dev.santiago.rutapp.auth.FakeMsalAuthService
 import dev.santiago.rutapp.data.TripRepository
 import dev.santiago.rutapp.data.remote.FakeBackend
 import dev.santiago.rutapp.data.remote.TripsApi
@@ -29,12 +28,14 @@ val appModule = module {
     single { NetworkSimulator() }
     single { NetworkStatus(get(), get()) }
     single { FakeBackend(get()) }
-    single { createHttpClient(get<FakeBackend>().engine) }
+    single {
+        val auth = get<AuthService>()
+        createHttpClient(get<FakeBackend>().engine) { auth.session.value?.accessToken }
+    }
     single { TripsApi(get()) }
     single { DriverDatabase(get()) }
     single { TripRepository(get(), get()) }
-    single<AuthService> { FakeMsalAuthService() }
-    single { SyncEngine(get(), get(), get(), get(), get()) }
+    single { SyncEngine(get(), get(), get(), get(), get(), get()) }
     viewModelOf(::LoginViewModel)
     viewModelOf(::TripsViewModel)
 }

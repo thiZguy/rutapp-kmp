@@ -21,6 +21,8 @@ class NetworkUnavailableException : Exception("Sin conexión")
  *
  * - Falla aleatoriamente un % de los POST (503) para ejercitar reintentos.
  * - Respeta Idempotency-Key: un reintento duplicado responde 200 sin duplicar.
+ * - Exige `Authorization: Bearer`: sin token responde 401. No valida la firma del token
+ *   (un backend real lo validaría contra las claves públicas de Entra ID).
  */
 class FakeBackend(
     private val simulator: NetworkSimulator,
@@ -60,7 +62,10 @@ class FakeBackend(
         if (simulator.forcedOffline.value) throw NetworkUnavailableException()
         delay(latencyMs)
         val path = request.url.encodedPath
+        val hasToken = request.headers[HttpHeaders.Authorization]?.startsWith("Bearer ") == true
         when {
+            !hasToken -> respondError(HttpStatusCode.Unauthorized)
+
             request.method == HttpMethod.Get && path == "/trips" -> {
                 val body = appJson.encodeToString(
                     kotlinx.serialization.builtins.ListSerializer(TripDto.serializer()),

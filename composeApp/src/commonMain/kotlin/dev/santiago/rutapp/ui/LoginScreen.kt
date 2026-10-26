@@ -48,7 +48,7 @@ fun LoginScreen(vm: LoginViewModel) {
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                "Demo: simula MSAL / Entra ID",
+                "Cuenta Microsoft personal o corporativa (Entra ID)",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

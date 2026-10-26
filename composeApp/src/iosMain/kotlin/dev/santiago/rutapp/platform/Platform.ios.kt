@@ -5,6 +5,8 @@ import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.native.NativeSqliteDriver
 import dev.santiago.rutapp.analytics.Analytics
 import dev.santiago.rutapp.analytics.ConsoleAnalytics
+import dev.santiago.rutapp.auth.AuthService
+import dev.santiago.rutapp.auth.FakeMsalAuthService
 import dev.santiago.rutapp.db.DriverDatabase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +25,7 @@ actual val platformModule: Module = module {
     single<SqlDriver> { NativeSqliteDriver(DriverDatabase.Schema, "rutapp.db") }
     single<ConnectivityMonitor> { IosConnectivityMonitor() }
     single<Analytics> { ConsoleAnalytics() }
+    single<AuthService> { FakeMsalAuthService() } // MSAL iOS: pendiente (ver README)
 }
 
 actual val isDebugBuild: Boolean = false

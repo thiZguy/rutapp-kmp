@@ -14,6 +14,7 @@ koin = "4.0.4"
 firebase-bom = "33.16.0" # 35.x está compilado con Kotlin 2.4; este proyecto usa Kotlin 2.1
 google-services = "4.5.0"
 firebase-crashlytics-plugin = "3.0.8"
+msal = "8.6.0"
 
 [libraries]
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
@@ -39,6 +40,7 @@ koin-compose-viewmodel = { module = "io.insert-koin:koin-compose-viewmodel", ver
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebase-bom" }
 firebase-analytics = { module = "com.google.firebase:firebase-analytics" }
 firebase-crashlytics = { module = "com.google.firebase:firebase-crashlytics" }
+msal = { module = "com.microsoft.identity.client:msal", version.ref = "msal" }
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }

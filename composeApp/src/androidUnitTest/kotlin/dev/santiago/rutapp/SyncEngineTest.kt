@@ -2,6 +2,8 @@ package dev.santiago.rutapp
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import dev.santiago.rutapp.analytics.ConsoleAnalytics
+import dev.santiago.rutapp.auth.AuthService
+import dev.santiago.rutapp.auth.Session
 import dev.santiago.rutapp.data.TripRepository
 import dev.santiago.rutapp.data.remote.FakeBackend
 import dev.santiago.rutapp.data.remote.TripsApi
@@ -12,23 +14,34 @@ import dev.santiago.rutapp.platform.ConnectivityMonitor
 import dev.santiago.rutapp.platform.NetworkSimulator
 import dev.santiago.rutapp.platform.NetworkStatus
 import dev.santiago.rutapp.sync.SyncEngine
+import io.ktor.client.plugins.ClientRequestException
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class SyncEngineTest {
+
+    private class TestAuth : AuthService {
+        override val session = MutableStateFlow<Session?>(Session("oid-test", "Test", "test@rutapp.cl", "test-token"))
+        override suspend fun signIn() = Result.success(session.value!!)
+        override fun signOut() { session.value = null }
+    }
 
     private class Env(failureRate: Int) {
         val db = DriverDatabase(JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { DriverDatabase.Schema.create(it) })
         val simulator = NetworkSimulator()
         val connectivity = object : ConnectivityMonitor { override val isOnline = MutableStateFlow(true) }
         var now = 1_000_000L
-        val api = TripsApi(createHttpClient(FakeBackend(simulator, failureRatePercent = failureRate, latencyMs = 0).engine))
+        val auth = TestAuth()
+        val backend = FakeBackend(simulator, failureRatePercent = failureRate, latencyMs = 0)
+        val api = TripsApi(createHttpClient(backend.engine) { auth.session.value?.accessToken })
         val repo = TripRepository(db, api) { now }
-        val engine = SyncEngine(db, api, repo, NetworkStatus(connectivity, simulator), ConsoleAnalytics()) { now }
+        val engine = SyncEngine(db, api, repo, NetworkStatus(connectivity, simulator), ConsoleAnalytics(), auth) { now }
         val q get() = db.driverQueries
         fun delivery(id: String) = q.selectDeliveryById(id).executeAsOne()
     }
@@ -76,6 +89,25 @@ class SyncEngineTest {
         env.repo.refreshFromServer()                    // servidor aún la tiene PENDING
         assertEquals("DELIVERED", env.delivery("D-3").status)
         assertEquals(SyncState.PENDING.name, env.delivery("D-3").syncState)
+    }
+
+    @Test
+    fun `sin sesion no sincroniza y la entrega sigue en el outbox`() = runBlocking {
+        val env = Env(failureRate = 0)
+        env.engine.sync()
+        env.repo.confirmDelivery("D-4", "<svg/>")
+
+        env.auth.signOut()
+        assertFalse(env.engine.sync())
+        assertEquals(1L, env.q.countOutbox().executeAsOne())
+    }
+
+    @Test
+    fun `backend responde 401 si la request no lleva token`() = runBlocking {
+        val env = Env(failureRate = 0)
+        val noTokenApi = TripsApi(createHttpClient(env.backend.engine) { null })
+        val e = assertFailsWith<ClientRequestException> { noTokenApi.fetchTrips() }
+        assertEquals(HttpStatusCode.Unauthorized, e.response.status)
     }
 
     @Test

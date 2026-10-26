@@ -3,18 +3,29 @@
 Demo para gestión operacional y logística: **viajes asignados**, **registro de entregas con firma digital** y **sincronización con conectividad intermitente**.
 
 ## Stack
-Kotlin Multiplatform · Compose Multiplatform · Coroutines/Flow · SQLDelight · Ktor · Koin · kotlinx.serialization · WorkManager · Firebase Analytics + Crashlytics (Android)
+Kotlin Multiplatform · Compose Multiplatform · Coroutines/Flow · SQLDelight · Ktor · Koin · kotlinx.serialization · WorkManager · Firebase Analytics + Crashlytics (Android) · MSAL / Microsoft Entra ID (Android)
 
 ## Correr
 0. Firebase: crear un proyecto en console.firebase.google.com, agregar una app Android con package `dev.santiago.rutapp` y copiar el `google-services.json` a `composeApp/` (no se versiona). Habilitar Crashlytics en la consola.
+0. Entra ID: ver [Configurar Entra ID](#configurar-entra-id). Sin `auth_config.json` la app no compila.
 1. Abrir la carpeta en Android Studio (plugin *Kotlin Multiplatform*) y esperar el Gradle sync.
 2. Run `composeApp` en un emulador.
 3. Tests: `./gradlew :composeApp:testDebugUnitTest`
 
 iOS: el código (`iosMain`) está listo, pero compilar iOS requiere Mac + Xcode y un `iosApp` que llame a `MainViewController()`.
 
+## Configurar Entra ID
+1. En entra.microsoft.com → **Registros de aplicaciones → Nuevo registro**: tipo de cuenta "cualquier directorio organizativo + cuentas Microsoft personales". Sin URI de redirección.
+2. Calcular el signature hash del keystore de debug:
+   ```
+   keytool -exportcert -alias androiddebugkey -keystore ~/.android/debug.keystore -storepass android | openssl sha1 -binary | openssl base64
+   ```
+3. **Autenticación → Agregar una plataforma → Android**: package `dev.santiago.rutapp` + ese hash. Permiso `User.Read` (Microsoft Graph, viene por defecto).
+4. Copiar [`docs/auth_config.example.json`](docs/auth_config.example.json) a `composeApp/src/androidMain/res/raw/auth_config.json` (no se versiona) con el `client_id` y el `redirect_uri` del portal.
+5. Si el hash no es `RWDpOCekMA16JR4yV/ShnZATGLk=`, cambiar `android:path` de `BrowserTabActivity` en `AndroidManifest.xml`.
+
 ## Demo en 60 segundos
-1. **Ingresar con Microsoft** → lista de viajes.
+1. **Ingresar con Microsoft** → login real de Microsoft → lista de viajes con tu nombre (de Graph `/me`). Al reabrir la app entra sola (token silencioso).
 2. Activar **Simular sin señal**.
 3. Abrir un viaje → **Registrar entrega** → firmar → confirmar. Queda "Pendiente de subir".
 4. Desactivar el switch → se sincroniza sola y pasa a "Sincronizada".
@@ -48,11 +59,13 @@ UI (Compose) ──observa──> SQLDelight (fuente de verdad)
 | Firma como SVG | Pocos KB para subir con mala señal; sin APIs de bitmap por plataforma |
 | `Mutex` en el sync | Una sola sincronización a la vez |
 | `Analytics` detrás de interfaz, implementación en `platformModule` | La lógica no depende de Firebase; los tests usan `ConsoleAnalytics` sin SDK |
+| `AuthService` detrás de interfaz, `MsalAuthService` en `androidMain` | MSAL no tiene SDK KMP: una implementación nativa por plataforma, la UI y el sync no cambian |
+| Sin sesión no se sincroniza | Sin token el backend responde 401; las entregas esperan en el outbox hasta el login |
 | `expect/actual` solo en el borde | DB driver, conectividad, back handler. Todo lo demás es `commonMain` |
 
 ## Qué está simulado (y cómo sería en producción)
 - **Backend**: `FakeBackend` con Ktor `MockEngine`. Producción: engine OkHttp/Darwin, misma `TripsApi`.
-- **MSAL / Entra ID**: `AuthService` con impl falsa. Producción: MSAL Android + MSAL iOS detrás de la interfaz; token al plugin `Auth` (bearer) de Ktor.
+- **MSAL / Entra ID**: real en Android (`MsalAuthService`, modo una cuenta). El token va como `Authorization: Bearer` y `FakeBackend` responde 401 sin él, pero no valida la firma. En producción: un scope propio de la API (`api://<client_id>/...`) en vez de `User.Read`, el backend valida el JWT, se renueva el token con `acquireTokenSilent` antes de que expire (~1 h) y se evalúa *shared device mode* para dispositivos compartidos entre conductores. iOS sigue con `FakeMsalAuthService`; en producción, MSAL iOS detrás de la misma interfaz.
 - **Firebase Analytics / Crashlytics**: real en Android (`AndroidFirebaseAnalytics`). En iOS sigue `ConsoleAnalytics`; en producción, SDK de Firebase en Swift implementando la misma interfaz `Analytics` + CrashKiOS para que los crashes de Kotlin/Native lleguen simbolizados.
 - **Sync en background iOS**: `BGTaskScheduler` llamando a `SyncEngine.sync()`.
 
@@ -61,7 +74,7 @@ UI (Compose) ──observa──> SQLDelight (fuente de verdad)
 composeApp/src/
   commonMain/  domain · data (repo, api, fake backend) · sync · auth · analytics · di · ui
                sqldelight/…/Driver.sq
-  androidMain/ MainActivity · RutApp (Koin + WorkManager) · ConnectivityManager · SyncWorker · AndroidFirebaseAnalytics
+  androidMain/ MainActivity · RutApp (Koin + WorkManager) · ConnectivityManager · SyncWorker · AndroidFirebaseAnalytics · MsalAuthService
   iosMain/     MainViewController · NWPathMonitor · NativeSqliteDriver
   androidUnitTest/ SyncEngineTest (offline→online, backoff, conflictos)
 ```

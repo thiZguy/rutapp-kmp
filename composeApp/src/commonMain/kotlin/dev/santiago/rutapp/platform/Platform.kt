@@ -3,7 +3,7 @@ package dev.santiago.rutapp.platform
 import androidx.compose.runtime.Composable
 import org.koin.core.module.Module
 
-/** Dependencias que cada plataforma provee (SqlDriver, ConnectivityMonitor, Analytics). */
+/** Dependencias que cada plataforma provee (SqlDriver, ConnectivityMonitor, Analytics, AuthService). */
 expect val platformModule: Module
 
 /** true en builds debug: habilita herramientas de demo como "Forzar crash". */

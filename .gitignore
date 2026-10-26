@@ -15,3 +15,6 @@ xcuserdata/
 
 # Firebase: cada dev descarga el suyo desde la consola (ver README)
 composeApp/google-services.json
+
+# MSAL: client_id y redirect_uri propios de cada registro en Entra ID (plantilla en docs/)
+composeApp/src/androidMain/res/raw/auth_config.json

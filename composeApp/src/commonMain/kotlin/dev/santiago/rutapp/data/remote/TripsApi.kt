@@ -2,8 +2,10 @@ package dev.santiago.rutapp.data.remote
 
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -17,9 +19,13 @@ const val BASE_URL = "https://api.rutapp.fake"
 
 val appJson = Json { ignoreUnknownKeys = true }
 
-fun createHttpClient(engine: HttpClientEngine) = HttpClient(engine) {
+/** [accessToken] se lee en cada request: siempre va el token de la sesión actual. */
+fun createHttpClient(engine: HttpClientEngine, accessToken: () -> String?) = HttpClient(engine) {
     expectSuccess = true // 4xx/5xx lanzan excepción -> el SyncEngine decide si reintentar
     install(ContentNegotiation) { json(appJson) }
+    install(createClientPlugin("BearerToken") {
+        onRequest { request, _ -> accessToken()?.let { request.bearerAuth(it) } }
+    })
 }
 
 class TripsApi(private val client: HttpClient) {
