@@ -95,6 +95,12 @@ class MsalAuthService(context: Context, private val scope: CoroutineScope) : Aut
         scope.launch { runCatching { app.await().signOut() } }
     }
 
+    override suspend fun accessToken(): String? = runCatching {
+        val app = app.await()
+        val account = withContext(Dispatchers.IO) { app.currentAccount.currentAccount } ?: return null
+        acquireTokenSilent(app, account).accessToken
+    }.getOrNull() // p. ej. MsalUiRequiredException: hay que volver a hacer login interactivo
+
     private suspend fun restoreSession() {
         val app = app.await()
         val account = withContext(Dispatchers.IO) { app.currentAccount.currentAccount } ?: return
@@ -124,7 +130,7 @@ class MsalAuthService(context: Context, private val scope: CoroutineScope) : Aut
         val name = fetchGraphDisplayName(result.accessToken)
             ?: account.claims?.get("name") as? String
             ?: account.username
-        return Session(oid = account.id, displayName = name, email = account.username, accessToken = result.accessToken)
+        return Session(oid = account.id, displayName = name, email = account.username)
     }
 
     private suspend fun fetchGraphDisplayName(token: String): String? = withContext(Dispatchers.IO) {

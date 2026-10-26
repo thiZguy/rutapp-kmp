@@ -54,18 +54,19 @@ UI (Compose) ──observa──> SQLDelight (fuente de verdad)
 |---|---|
 | DB local como fuente de verdad | La UI funciona igual con o sin red |
 | Outbox + `Idempotency-Key` | Reintentar sin duplicar entregas |
-| Backoff exponencial (5s→5min), 4xx = no reintentar | No martillar el server; errores de datos no se arreglan reintentando |
+| Backoff exponencial (5s→5min), 4xx = no reintentar (salvo 401) | No martillar el server; errores de datos no se arreglan reintentando. Un 401 es de sesión, no del dato: la entrega se queda en el outbox |
 | Conflictos: cambio local pendiente gana en el pull | El conductor no pierde lo que registró offline |
 | Firma como SVG | Pocos KB para subir con mala señal; sin APIs de bitmap por plataforma |
 | `Mutex` en el sync | Una sola sincronización a la vez |
 | `Analytics` detrás de interfaz, implementación en `platformModule` | La lógica no depende de Firebase; los tests usan `ConsoleAnalytics` sin SDK |
 | `AuthService` detrás de interfaz, `MsalAuthService` en `androidMain` | MSAL no tiene SDK KMP: una implementación nativa por plataforma, la UI y el sync no cambian |
-| Sin sesión no se sincroniza | Sin token el backend responde 401; las entregas esperan en el outbox hasta el login |
+| Token pedido en cada request (`AuthService.accessToken()`) | MSAL lo da desde caché y lo renueva solo al vencer (~1 h); nunca viaja un token viejo |
+| Sin sesión no se sincroniza; al salir se borran los datos locales | Dispositivo compartido: el siguiente conductor no ve datos del anterior. Si hay entregas sin subir, la UI pide confirmación |
 | `expect/actual` solo en el borde | DB driver, conectividad, back handler. Todo lo demás es `commonMain` |
 
 ## Qué está simulado (y cómo sería en producción)
 - **Backend**: `FakeBackend` con Ktor `MockEngine`. Producción: engine OkHttp/Darwin, misma `TripsApi`.
-- **MSAL / Entra ID**: real en Android (`MsalAuthService`, modo una cuenta). El token va como `Authorization: Bearer` y `FakeBackend` responde 401 sin él, pero no valida la firma. En producción: un scope propio de la API (`api://<client_id>/...`) en vez de `User.Read`, el backend valida el JWT, se renueva el token con `acquireTokenSilent` antes de que expire (~1 h) y se evalúa *shared device mode* para dispositivos compartidos entre conductores. iOS sigue con `FakeMsalAuthService`; en producción, MSAL iOS detrás de la misma interfaz.
+- **MSAL / Entra ID**: real en Android (`MsalAuthService`, modo una cuenta). El token va como `Authorization: Bearer` y `FakeBackend` responde 401 sin él, pero no valida la firma. En producción: un scope propio de la API (`api://<client_id>/...`) en vez de `User.Read`, el backend valida el JWT y se evalúa *shared device mode* para dispositivos compartidos entre conductores. iOS sigue con `FakeMsalAuthService`; en producción, MSAL iOS detrás de la misma interfaz.
 - **Firebase Analytics / Crashlytics**: real en Android (`AndroidFirebaseAnalytics`). En iOS sigue `ConsoleAnalytics`; en producción, SDK de Firebase en Swift implementando la misma interfaz `Analytics` + CrashKiOS para que los crashes de Kotlin/Native lleguen simbolizados.
 - **Sync en background iOS**: `BGTaskScheduler` llamando a `SyncEngine.sync()`.
 

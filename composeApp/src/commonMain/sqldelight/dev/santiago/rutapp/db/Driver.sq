@@ -77,3 +77,13 @@ markOutboxFailure:
 UPDATE OutboxEntity
 SET attempts = attempts + 1, nextAttemptAt = ?, lastError = ?
 WHERE id = ?;
+
+-- Logout: en un dispositivo compartido el siguiente conductor no debe ver datos del anterior.
+deleteAllOutbox:
+DELETE FROM OutboxEntity;
+
+deleteAllDeliveries:
+DELETE FROM DeliveryEntity;
+
+deleteAllTrips:
+DELETE FROM TripEntity;

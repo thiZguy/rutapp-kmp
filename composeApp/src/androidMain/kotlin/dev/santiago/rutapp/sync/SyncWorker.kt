@@ -9,6 +9,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import dev.santiago.rutapp.auth.AuthService
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.util.concurrent.TimeUnit
@@ -21,9 +22,13 @@ import java.util.concurrent.TimeUnit
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
 
     private val syncEngine: SyncEngine by inject()
+    private val auth: AuthService by inject()
 
-    override suspend fun doWork(): Result =
-        if (syncEngine.sync()) Result.success() else Result.retry()
+    override suspend fun doWork(): Result = when {
+        auth.accessToken() == null -> Result.success() // sin sesión: lo pendiente sube al volver a entrar
+        syncEngine.sync() -> Result.success()
+        else -> Result.retry()
+    }
 
     companion object {
         fun schedule(context: Context) {

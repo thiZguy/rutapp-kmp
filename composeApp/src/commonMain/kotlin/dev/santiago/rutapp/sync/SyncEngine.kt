@@ -11,6 +11,7 @@ import dev.santiago.rutapp.domain.SyncState
 import dev.santiago.rutapp.domain.SyncStatus
 import dev.santiago.rutapp.platform.NetworkStatus
 import io.ktor.client.plugins.ClientRequestException
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -28,12 +30,14 @@ import kotlin.coroutines.cancellation.CancellationException
 /**
  * Sincronización offline-first:
  *  1. PUSH: vacía el outbox en orden. Éxito -> borra la op y marca SYNCED.
- *     Error 4xx -> FAILED (no tiene sentido reintentar). Otro error -> backoff exponencial.
+ *     Error 4xx -> FAILED (no tiene sentido reintentar). 401 u otro error -> backoff exponencial
+ *     (un 401 es un problema de sesión, no del dato: se reintenta con un token nuevo).
  *  2. PULL: trae viajes del servidor sin pisar cambios locales pendientes.
  *
  * Se dispara al iniciar sesión, al recuperar señal, al encolar algo nuevo, por un tick periódico
  * (backoff) y desde WorkManager en Android (aunque la app esté cerrada).
- * Un Mutex garantiza una sola sincronización a la vez. Sin sesión no hay token: no sincroniza.
+ * Un Mutex garantiza una sola sincronización a la vez. Sin token no sincroniza.
+ * Al cerrar sesión borra los datos locales (dispositivo compartido entre conductores).
  */
 class SyncEngine(
     private val db: DriverDatabase,
@@ -59,8 +63,14 @@ class SyncEngine(
     }
 
     fun start(scope: CoroutineScope) {
-        // Login (o sesión restaurada) -> sync completo para traer los viajes.
-        scope.launch { auth.session.collect { if (it != null) sync() } }
+        // Login (o sesión restaurada) -> sync completo. Logout -> borrar datos locales.
+        scope.launch {
+            var wasSignedIn = false
+            auth.session.map { it != null }.distinctUntilChanged().collect { signedIn ->
+                if (signedIn) sync() else if (wasSignedIn) clearLocalData()
+                wasSignedIn = signedIn
+            }
+        }
         // Volvió la señal -> sync completo.
         scope.launch { network.isOnline.collect { online -> if (online) sync() } }
         // Se encoló algo nuevo -> intentar push inmediato.
@@ -80,7 +90,7 @@ class SyncEngine(
 
     /** @return true si no quedaron errores en esta pasada. */
     suspend fun sync(pullFromServer: Boolean = true): Boolean = mutex.withLock {
-        if (!network.isOnlineNow() || auth.session.value == null) return@withLock false
+        if (!network.isOnlineNow() || auth.accessToken() == null) return@withLock false
         isSyncing.value = true
         try {
             val pushedAll = pushOutbox()
@@ -99,6 +109,13 @@ class SyncEngine(
         }
     }
 
+    /** Espera a que termine un sync en curso para que no vuelva a escribir datos borrados. */
+    suspend fun clearLocalData() = mutex.withLock {
+        repository.clearLocalData()
+        lastSyncAt.value = null
+        lastError.value = null
+    }
+
     private suspend fun pushOutbox(): Boolean {
         var allOk = true
         for (op in q.selectDueOutbox(clock()).executeAsList()) {
@@ -110,7 +127,12 @@ class SyncEngine(
                 }
                 analytics.log("delivery_synced", mapOf("attempts" to op.attempts + 1))
             } catch (e: ClientRequestException) {
-                // 4xx: el servidor rechazó el dato; reintentar no lo arregla.
+                if (e.response.status == HttpStatusCode.Unauthorized) {
+                    scheduleRetry(op.id, op.attempts, e)
+                    allOk = false
+                    continue
+                }
+                // Otro 4xx: el servidor rechazó el dato; reintentar no lo arregla.
                 db.transaction {
                     q.deleteOutbox(op.id)
                     q.setSyncState(SyncState.FAILED.name, op.entityId)
@@ -120,13 +142,17 @@ class SyncEngine(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val attempt = op.attempts + 1
-                q.markOutboxFailure(clock() + backoffMs(attempt), e.message, op.id)
-                lastError.value = "Reintentando (${attempt}): ${e.message ?: "error"}"
+                scheduleRetry(op.id, op.attempts, e)
                 allOk = false
             }
         }
         return allOk
+    }
+
+    private fun scheduleRetry(opId: Long, attempts: Long, e: Exception) {
+        val attempt = attempts + 1
+        q.markOutboxFailure(clock() + backoffMs(attempt), e.message, opId)
+        lastError.value = "Reintentando (${attempt}): ${e.message ?: "error"}"
     }
 
     companion object {

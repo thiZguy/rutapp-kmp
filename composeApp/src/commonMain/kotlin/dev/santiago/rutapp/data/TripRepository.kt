@@ -75,6 +75,15 @@ class TripRepository(
             q.insertOutbox(OP_CONFIRM_DELIVERY, deliveryId, payload, Uuid.random().toString(), now)
         }
     }
+
+    /** Borra todo lo local, incluidas entregas sin subir (la UI avisa antes). */
+    fun clearLocalData() {
+        db.transaction {
+            q.deleteAllOutbox()
+            q.deleteAllDeliveries()
+            q.deleteAllTrips()
+        }
+    }
 }
 
 private fun TripEntity.toDomain(deliveries: List<Delivery>) =

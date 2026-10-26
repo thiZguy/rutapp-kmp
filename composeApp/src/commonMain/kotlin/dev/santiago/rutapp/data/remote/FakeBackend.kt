@@ -29,6 +29,9 @@ class FakeBackend(
     private val failureRatePercent: Int = 20,
     private val latencyMs: Long = 600,
 ) {
+    /** Simula que el servidor rechaza el token (revocado o expirado) aunque la app lo crea vigente. */
+    var rejectTokens = false
+
     private val processedKeys = mutableSetOf<String>()
     private val deliveredAt = mutableMapOf<String, Long>()
     private val now = Clock.System.now().toEpochMilliseconds()
@@ -64,7 +67,7 @@ class FakeBackend(
         val path = request.url.encodedPath
         val hasToken = request.headers[HttpHeaders.Authorization]?.startsWith("Bearer ") == true
         when {
-            !hasToken -> respondError(HttpStatusCode.Unauthorized)
+            !hasToken || rejectTokens -> respondError(HttpStatusCode.Unauthorized)
 
             request.method == HttpMethod.Get && path == "/trips" -> {
                 val body = appJson.encodeToString(

@@ -19,8 +19,8 @@ const val BASE_URL = "https://api.rutapp.fake"
 
 val appJson = Json { ignoreUnknownKeys = true }
 
-/** [accessToken] se lee en cada request: siempre va el token de la sesión actual. */
-fun createHttpClient(engine: HttpClientEngine, accessToken: () -> String?) = HttpClient(engine) {
+/** [accessToken] se pide en cada request, así nunca viaja un token vencido. */
+fun createHttpClient(engine: HttpClientEngine, accessToken: suspend () -> String?) = HttpClient(engine) {
     expectSuccess = true // 4xx/5xx lanzan excepción -> el SyncEngine decide si reintentar
     install(ContentNegotiation) { json(appJson) }
     install(createClientPlugin("BearerToken") {

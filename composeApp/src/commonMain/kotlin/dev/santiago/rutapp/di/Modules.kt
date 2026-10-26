@@ -30,7 +30,7 @@ val appModule = module {
     single { FakeBackend(get()) }
     single {
         val auth = get<AuthService>()
-        createHttpClient(get<FakeBackend>().engine) { auth.session.value?.accessToken }
+        createHttpClient(get<FakeBackend>().engine) { auth.accessToken() }
     }
     single { TripsApi(get()) }
     single { DriverDatabase(get()) }
